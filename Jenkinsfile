@@ -48,11 +48,15 @@ pipeline {
             steps {
                 echo 'Desplegando servicios de TaskFlow...'
 
-                sh 'docker compose up -d'
+                // --wait espera a que db y api pasen su healthcheck; si alguno falla, el pipeline falla
+                sh 'docker compose up -d --wait'
 
                 echo 'Verificando servicios desplegados...'
 
-                sh 'docker compose ps'
+                sh '''
+                    docker compose ps
+                    docker compose exec -T api python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/api/health').read().decode())"
+                '''
             }
         }
     }
