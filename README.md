@@ -92,6 +92,49 @@ docker network inspect taskflow-frontend-net taskflow-backend-net
 docker compose exec api python -m pytest -v
 ```
 
+## Integración continua con Jenkins
+
+El pipeline está definido en el [`Jenkinsfile`](Jenkinsfile) y tiene cuatro etapas:
+**Checkout** → **Test** (pytest) → **Build** (`docker compose build`) → **Deploy**
+(`docker compose up -d --wait` y verificación de `/api/health`).
+
+Jenkins corre en su propio contenedor ([`jenkins/`](jenkins/)) y usa el Docker del equipo
+anfitrión para construir y desplegar TaskFlow.
+
+### 1. Levantar Jenkins
+
+```bash
+docker compose -f jenkins/docker-compose.yml up -d --build
+```
+
+En Linux, indica el grupo dueño del socket de Docker para que Jenkins pueda usarlo:
+
+```bash
+DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose -f jenkins/docker-compose.yml up -d --build
+```
+
+Jenkins queda en **http://localhost:8090** (no en el 8080, que es el puerto de TaskFlow).
+
+### 2. Configuración inicial (solo la primera vez)
+
+```bash
+docker exec taskflow-jenkins cat /var/jenkins_home/secrets/initialAdminPassword
+```
+
+1. Abre http://localhost:8090 y pega esa contraseña.
+2. Elige **Install suggested plugins** (incluye Pipeline y Git) y crea el usuario administrador.
+3. **New Item** → nombre `taskflow` → **Pipeline** → en *Pipeline* elige
+   **Pipeline script from SCM** → SCM **Git** → URL `https://github.com/camtorrado/taskflow.git`,
+   rama `*/main` → *Script Path* `Jenkinsfile`.
+4. **Build Now**. Al terminar, TaskFlow queda desplegado en http://localhost:8080.
+
+### Detener Jenkins
+
+```bash
+docker compose -f jenkins/docker-compose.yml down      # conserva la configuración (volumen)
+docker compose -f jenkins/docker-compose.yml down -v   # borra también la configuración
+```
+
 ## Endpoints principales
 
 | Método | Ruta | Descripción |
