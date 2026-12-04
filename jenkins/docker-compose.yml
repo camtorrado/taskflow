@@ -1,0 +1,30 @@
+# Jenkins para TaskFlow (servidor de integración continua)
+#
+# Levantar:   docker compose -f jenkins/docker-compose.yml up -d --build
+# Abrir:      http://localhost:8090
+#
+# - Se publica en el puerto 8090 porque el 8080 lo usa el contenedor "web" de TaskFlow.
+# - Jenkins usa el Docker del equipo anfitrión (socket montado) para construir y
+#   desplegar TaskFlow desde el pipeline.
+name: taskflow-jenkins
+
+services:
+  jenkins:
+    build: .
+    image: taskflow-jenkins:1.0
+    container_name: taskflow-jenkins
+    ports:
+      - "${JENKINS_PORT:-8090}:8080"          # interfaz web de Jenkins
+    volumes:
+      - jenkins_home:/var/jenkins_home       # configuración, jobs y plugins persistentes
+      - /var/run/docker.sock:/var/run/docker.sock
+    # El usuario "jenkins" necesita pertenecer al grupo dueño del socket de Docker.
+    # En Docker Desktop (macOS/Windows) el socket pertenece al grupo 0 (root).
+    # En Linux usa el grupo "docker": DOCKER_GID=$(stat -c %g /var/run/docker.sock)
+    group_add:
+      - "${DOCKER_GID:-0}"
+    restart: unless-stopped
+
+volumes:
+  jenkins_home:
+    name: taskflow-jenkins-home
