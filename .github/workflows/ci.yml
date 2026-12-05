@@ -1,0 +1,65 @@
+# Integración continua de TaskFlow con GitHub Actions (alternativa a Codeship)
+#
+# Se ejecuta en cada push a main, develop y ramas feature/*, y en cada pull request
+# hacia main o develop. Mismo flujo que el Jenkinsfile:
+#   1. Pruebas automatizadas (pytest)
+#   2. Construcción de imágenes, despliegue con Docker Compose y verificación de salud
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  test:
+    name: Pruebas (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener el código del repositorio
+        uses: actions/checkout@v5
+
+      - name: Preparar Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+
+      - name: Instalar dependencias
+        run: python -m pip install -r api/requirements.txt
+
+      - name: Ejecutar pruebas automatizadas
+        working-directory: api
+        run: python -m pytest -v
+
+  build-deploy:
+    name: Construir y desplegar con Docker Compose
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener el código del repositorio
+        uses: actions/checkout@v5
+
+      - name: Generar archivo de configuración
+        run: cp .env.example .env
+
+      - name: Construir imágenes de TaskFlow
+        run: docker compose build
+
+      - name: Desplegar servicios (espera a que estén saludables)
+        run: docker compose up -d --wait
+
+      - name: Verificar servicios desplegados
+        run: |
+          docker compose ps
+          curl -fsS http://localhost:8080/api/health
+
+      - name: Mostrar registros si algo falla
+        if: failure()
+        run: docker compose logs
+
+      - name: Detener y limpiar
+        if: always()
+        run: docker compose down -v
