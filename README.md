@@ -135,6 +135,24 @@ docker compose -f jenkins/docker-compose.yml down      # conserva la configuraci
 docker compose -f jenkins/docker-compose.yml down -v   # borra también la configuración
 ```
 
+## Integración continua en la nube: GitHub Actions y CircleCI
+
+Además de Jenkins, el mismo pipeline corre automáticamente en dos servicios en la nube:
+
+| Servicio | Reemplaza a | Archivo | Cuándo se ejecuta |
+|---|---|---|---|
+| **GitHub Actions** | Codeship | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Cada push a `main`, `develop` o `feature/*`, y cada pull request hacia `main` o `develop` |
+| **CircleCI** | Travis CI | [`.circleci/config.yml`](.circleci/config.yml) | Cada push a cualquier rama (una vez conectado el proyecto en CircleCI) |
+
+Ambos ejecutan dos trabajos en orden:
+
+1. **Pruebas:** instalan las dependencias y corren `pytest` (18 pruebas).
+2. **Construcción y despliegue:** `docker compose build`, `docker compose up -d --wait`
+   y verificación de `http://localhost:8080/api/health`; al final limpian con `docker compose down -v`.
+
+Los resultados se ven en la pestaña **Actions** del repositorio en GitHub y en el panel
+del proyecto en [CircleCI](https://app.circleci.com/).
+
 ## Endpoints principales
 
 | Método | Ruta | Descripción |
