@@ -1,0 +1,70 @@
+# Integración continua de TaskFlow con CircleCI (alternativa a Travis CI)
+#
+# Mismo flujo que el Jenkinsfile:
+#   1. test:             pruebas automatizadas con pytest (contenedor de Python 3.12)
+#   2. build-and-deploy: construcción de imágenes, despliegue con Docker Compose y
+#                        verificación de salud (máquina virtual con Docker)
+version: 2.1
+
+jobs:
+  test:
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - pip-v1-{{ checksum "api/requirements.txt" }}
+      - run:
+          name: Instalar dependencias
+          command: |
+            python -m venv .venv
+            .venv/bin/python -m pip install -r api/requirements.txt
+      - save_cache:
+          key: pip-v1-{{ checksum "api/requirements.txt" }}
+          paths:
+            - .venv
+      - run:
+          name: Ejecutar pruebas automatizadas
+          command: |
+            mkdir -p test-results
+            cd api
+            ../.venv/bin/python -m pytest -v --junitxml=../test-results/pytest.xml
+      - store_test_results:
+          path: test-results
+
+  build-and-deploy:
+    machine:
+      image: ubuntu-2404:current
+    steps:
+      - checkout
+      - run:
+          name: Generar archivo de configuración
+          command: cp .env.example .env
+      - run:
+          name: Construir imágenes de TaskFlow
+          command: docker compose build
+      - run:
+          name: Desplegar servicios (espera a que estén saludables)
+          command: docker compose up -d --wait
+      - run:
+          name: Verificar servicios desplegados
+          command: |
+            docker compose ps
+            curl -fsS http://localhost:8080/api/health
+      - run:
+          name: Mostrar registros si algo falla
+          command: docker compose logs
+          when: on_fail
+      - run:
+          name: Detener y limpiar
+          command: docker compose down -v
+          when: always
+
+workflows:
+  ci:
+    jobs:
+      - test
+      - build-and-deploy:
+          requires:
+            - test
